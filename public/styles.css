@@ -102,9 +102,13 @@ main{padding:8px 10px 12px}
 .noData{color:var(--f);border:1px solid var(--f);padding:1px 4px;
   font-size:9.5px;letter-spacing:.06em;white-space:nowrap}
 .station{margin-top:18px}
-.station>h2{font:700 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
-  color:var(--accInk);margin:0 0 6px;padding:0 0 5px;border-bottom:2px solid var(--line);
+.station>h2{margin:0 0 6px}
+.stHead{width:100%;background:none;border:none;border-bottom:2px solid var(--line);
+  font:700 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accInk);padding:0 0 5px;cursor:pointer;text-align:left;
   display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.caret{font-size:9px;color:var(--mut);letter-spacing:0}
+.stCount{color:var(--dim);font-weight:400;letter-spacing:.06em}
 .item{background:var(--card);border:2px solid var(--line);border-radius:0;margin-bottom:-2px;
   position:relative}
 /* Logged items get a campus stripe drawn inside the frame, so the hard black

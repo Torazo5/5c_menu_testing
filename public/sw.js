@@ -1,4 +1,4 @@
-const CACHE = '5c-v11';
+const CACHE = '5c-v12';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'menu.json', 'manifest.json'];
 
 self.addEventListener('install', (e) => {

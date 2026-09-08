@@ -1,6 +1,6 @@
 'use strict';
 
-const LS = { log: '5c.log', goals: '5c.goals', hall: '5c.hall', metric: '5c.metric' };
+const LS = { log: '5c.log', goals: '5c.goals', hall: '5c.hall', metric: '5c.metric', collapsed: '5c.collapsed' };
 const DEFAULT_GOALS = { cal: 2000, protein: 150, carbs: 200, fat: 65 };
 const MEAL_ORDER = ['breakfast', 'brunch', 'lunch', 'dinner'];
 
@@ -33,7 +33,13 @@ const state = {
   log: load(LS.log, {}),         // { 'YYYY-MM-DD': { key: {name,hall,mult,cal,protein,carbs,fat} } }
   goals: load(LS.goals, DEFAULT_GOALS),
   metric: load(LS.metric, false),
+  // Used as a set of `hall|station`. Scoped per hall because the same station
+  // name means different things at different halls -- collapsing McConnell's
+  // grill should not collapse Frank's.
+  collapsed: load(LS.collapsed, {}),
 };
+
+const collapseKey = (station) => `${state.hall}|${station}`;
 
 const keyOf = (hall, item) => `${hall}|${item.station}|${item.name}`;
 const hasMacros = (i) => i.cal != null && i.protein != null;
@@ -300,16 +306,50 @@ function renderList() {
   for (const [station, list] of byStation) {
     const sec = document.createElement('section');
     sec.className = 'station';
-    const h = document.createElement('h2');
-    h.textContent = station;
+    const key = collapseKey(station);
+    // While searching, every section opens: a hit hidden inside a section
+    // collapsed an hour ago reads as "no results", which is worse than noise.
+    const collapsed = !state.q && !!state.collapsed[key];
+
+    const btn = document.createElement('button');
+    btn.className = 'stHead';
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    const caret = document.createElement('span');
+    caret.className = 'caret';
+    caret.textContent = collapsed ? '\u25b8' : '\u25be';
+    const nm = document.createElement('span');
+    nm.textContent = station;
+    const count = document.createElement('span');
+    count.className = 'stCount';
+    count.textContent = `(${list.length})`;
+    btn.append(caret, nm, count);
     if (blank.has(station)) {
       const b = document.createElement('span');
       b.className = 'noData';
       b.textContent = 'no nutrition data (non-error)';
-      h.append(b);
+      btn.append(b);
     }
+    const h = document.createElement('h2');
+    h.append(btn);
     sec.append(h);
-    for (const item of list) sec.append(itemEl(item, log[keyOf(state.hall, item)]));
+
+    const body = document.createElement('div');
+    body.hidden = collapsed;
+    for (const item of list) body.append(itemEl(item, log[keyOf(state.hall, item)]));
+    sec.append(body);
+
+    // Toggled in place rather than through renderList, so the page does not
+    // jump under the finger that just tapped the header.
+    btn.onclick = () => {
+      const nowCollapsed = !body.hidden;
+      body.hidden = nowCollapsed;
+      btn.setAttribute('aria-expanded', String(!nowCollapsed));
+      caret.textContent = nowCollapsed ? '\u25b8' : '\u25be';
+      if (nowCollapsed) state.collapsed[key] = true;
+      else delete state.collapsed[key];
+      save(LS.collapsed, state.collapsed);
+    };
+
     frag.append(sec);
   }
   main.replaceChildren(frag);

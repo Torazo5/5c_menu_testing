@@ -64,6 +64,17 @@ publishing. Across the current 26 hall/meal views it fires on exactly the three 
 ones; Frank's 17% of scattered misses do not trip it, because those are individual items
 and not a section-wide hole.
 
+### Collapsing a station
+
+Tapping a station header folds it away; the header keeps an item count so a folded
+section still says how much is under it. State is stored per `hall|station`, because the
+same station name means different things at different halls — folding McConnell's `grill`
+should not fold Frank's — and it survives both re-renders and reloads.
+
+A section only stays folded while the search box is empty. A hit hidden inside a section
+collapsed an hour earlier would read as "no results", so searching opens everything and
+clearing the box restores the folds.
+
 ## Layout
 
 ```
