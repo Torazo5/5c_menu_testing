@@ -25,6 +25,17 @@ instead of once per user.
 Re-run the scraper on a cron (or a GitHub Action) and redeploy the `public/` folder
 anywhere static: Netlify, Vercel, GitHub Pages, Cloudflare Pages.
 
+`sw.js` serves the shell stale-while-revalidate: a cached response goes out immediately
+and the file is refetched in the background, so a new build lands on the next load. It
+was cache-first with no revalidation, which froze each client at whatever build it first
+cached — shipped changes were invisible until the worker itself was replaced. If a
+browser is somehow still stuck on an old build:
+
+```js
+navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
+caches.keys().then((ks) => ks.forEach((k) => caches.delete(k)));
+```
+
 ## Coverage
 
 | Hall | Vendor | Days | Items | With macros |

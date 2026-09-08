@@ -1,8 +1,13 @@
-const CACHE = '5c-v12';
+const CACHE = '5c-v13';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'menu.json', 'manifest.json'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache:'reload' bypasses the HTTP cache while filling ours. Without it, install
+  // can faithfully copy a stale browser-cached app.js into the fresh cache and the
+  // version bump buys nothing.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -11,16 +16,26 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Network-first for menu data (it goes stale daily), cache-first for the shell.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  const fresh = e.request.url.includes('menu.json');
-  e.respondWith(
-    fresh
-      ? fetch(e.request).then((r) => {
-          caches.open(CACHE).then((c) => c.put(e.request, r.clone()));
-          return r;
-        }).catch(() => caches.match(e.request))
-      : caches.match(e.request).then((r) => r ?? fetch(e.request))
-  );
+  const req = e.request;
+
+  // Menu data goes stale daily, so it is always worth the round trip first.
+  if (req.url.includes('menu.json')) {
+    e.respondWith(
+      fetch(req)
+        .then((r) => { caches.open(CACHE).then((c) => c.put(req, r.clone())); return r; })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Shell: answer from cache for speed, but ALWAYS refetch in the background so the
+  // next load has the new build. This was cache-first with no revalidation, which
+  // froze the app at whatever build a client first cached -- shipped changes stayed
+  // invisible until the worker itself happened to be replaced.
+  const revalidate = caches.open(CACHE).then((c) =>
+    fetch(req).then((r) => { if (r && r.ok) c.put(req, r.clone()); return r; }));
+  e.waitUntil(revalidate.catch(() => {}));
+  e.respondWith(caches.match(req).then((cached) => cached || revalidate));
 });
