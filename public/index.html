@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f0ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="styles.css">
+<title>5C Macros</title>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>5C</h1>
+    <nav id="halls" class="chips"></nav>
+  </div>
+  <div class="row">
+    <button id="prev" class="icon" aria-label="Previous day">&larr;</button>
+    <button id="dateBtn" class="date"></button>
+    <button id="next" class="icon" aria-label="Next day">&rarr;</button>
+    <nav id="meals" class="chips"></nav>
+  </div>
+</header>
+
+<section id="totals" class="totals">
+  <button id="totalsToggle" class="totalsMain">
+    <div class="kcal"><b id="tCal">0</b><span>/ <i id="gCal">2000</i> kcal</span><em id="unknown"></em></div>
+    <div class="bars">
+      <div class="bar"><span>P</span><div class="track"><i id="bP"></i></div><b id="tP">0</b></div>
+      <div class="bar"><span>C</span><div class="track"><i id="bC"></i></div><b id="tC">0</b></div>
+      <div class="bar"><span>F</span><div class="track"><i id="bF"></i></div><b id="tF">0</b></div>
+    </div>
+  </button>
+  <div id="logPanel" class="logPanel" hidden></div>
+</section>
+
+<div class="searchRow">
+  <input id="search" type="search" placeholder="Search items" autocomplete="off">
+  <button id="filterBtn" class="ghost" aria-pressed="false">Macros only</button>
+  <button id="unitBtn" class="ghost" aria-pressed="false">g</button>
+</div>
+
+<main id="list"></main>
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

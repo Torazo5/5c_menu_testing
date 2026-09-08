@@ -1,0 +1,11 @@
+{
+  "name": "5C Macros",
+  "short_name": "5C Macros",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f2f0ea",
+  "theme_color": "#f2f0ea",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

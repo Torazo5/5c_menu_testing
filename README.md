@@ -32,12 +32,16 @@ anywhere static: Netlify, Vercel, GitHub Pages, Cloudflare Pages.
 | Frank | Pomona | 5 | 360 | 83% |
 | Frary | Pomona | 7 | 495 | 91% |
 | Hoch-Shanahan | Sodexo | 7 | 867 | 98% |
-| McConnell | Bon Appétit | 1 | 710 | 82% |
+| McConnell | Bon Appétit | 1 | 670 | 82% |
+| Collins | Bon Appétit | 1 | 644 | 97% |
+| Malott | Bon Appétit | 1 | 317 | 97% |
 
-Oldenborg returns an empty feed upstream. Collins and Malott are Bon Appétit halls whose
-current cafe subdomains still need to be found — see `DATA_SOURCES.md`.
+Oldenborg returns an empty feed upstream.
 
-Bon Appétit only ever exposes *today*; there is no date navigation on their public pages.
+The scraper reads only *today* from Bon Appétit. Their public pages do in fact expose
+other dates at `/cafe/<slug>/YYYY-MM-DD/` (about a week out, verified returning distinct
+menus) — we just don't walk them yet, so those three halls stay one-day while Pomona and
+Sodexo give a full week.
 
 ## Items without nutrition data
 
@@ -78,8 +82,14 @@ Volumetric portions stay volumetric — `1 8 FLOZ` reads as `237 ml`, `1/4 Cup` 
 Recognised volumes: fl oz, cup, tbsp, tsp, pint, quart, gallon, ml, l. Everything else
 (oz, lb, g) becomes grams. Where both appear (`8 Oz/1 Cup`) the leading measure wins.
 
-350 of 2392 items (15%) have no recoverable weight — almost all genuine counts like
-`1 EA`. Those keep the original string rather than inventing a number.
+385 of 3353 items (11%) have no metric amount upstream. Those show a plain count
+(`1 each`, `1 patty`, `1 egg`) rather than inventing a number.
+
+Pomona also leaks internal recipe/pan codes into that field — `1 FHP2`, `1 SHEE`,
+`12 SHT2`, `42.5 BM`. They are batch identifiers, not units, and their quantities are in
+batch terms, so no honest serving can be derived: they are dropped, not rendered.
+`0.0 oz` is dropped for the same reason. Unit words are lower-cased so `1 EA`,
+`1 Each` and `1 MUFFIN` stop reading three different ways.
 
 ### Editing a portion
 
