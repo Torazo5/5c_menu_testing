@@ -305,7 +305,7 @@ function renderList() {
     if (blank.has(station)) {
       const b = document.createElement('span');
       b.className = 'noData';
-      b.textContent = 'no macros';
+      b.textContent = 'no nutrition data (non-error)';
       h.append(b);
     }
     sec.append(h);
