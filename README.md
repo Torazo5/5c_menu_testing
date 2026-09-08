@@ -1,0 +1,103 @@
+# 5C Macros
+
+A PWA for Claremont dining hall menus **with macro tracking**. The existing 5Cs Menu app
+shows item names only — but every upstream vendor publishes full nutrition, and it gets
+thrown away at the API layer. This keeps it.
+
+## Run
+
+```bash
+node src/scrape.mjs          # refresh public/menu.json
+python3 -m http.server 8731 --directory public
+```
+
+Open http://localhost:8731. On a phone: Share → Add to Home Screen.
+
+## How it works
+
+There is no server. `src/scrape.mjs` pulls from three vendors, normalizes them into one
+schema, and writes `public/menu.json`. The frontend is static and reads that file.
+
+This is deliberate — none of the upstream sources send CORS headers, so a browser can't
+fetch them directly. Doing it at build time also means we hit each source once a day
+instead of once per user.
+
+Re-run the scraper on a cron (or a GitHub Action) and redeploy the `public/` folder
+anywhere static: Netlify, Vercel, GitHub Pages, Cloudflare Pages.
+
+## Coverage
+
+| Hall | Vendor | Days | Items | With macros |
+|---|---|---|---|---|
+| Frank | Pomona | 5 | 360 | 83% |
+| Frary | Pomona | 7 | 495 | 91% |
+| Hoch-Shanahan | Sodexo | 7 | 867 | 98% |
+| McConnell | Bon Appétit | 1 | 710 | 82% |
+
+Oldenborg returns an empty feed upstream. Collins and Malott are Bon Appétit halls whose
+current cafe subdomains still need to be found — see `DATA_SOURCES.md`.
+
+Bon Appétit only ever exposes *today*; there is no date navigation on their public pages.
+
+## Items without nutrition data
+
+17–18% of items have no macros upstream ("Today's Soup", "Have A Nice Day"). These are
+shown as `no nutrition data`, can still be logged so the day's record is complete, and are
+**excluded from totals** with a count surfaced in the bar (`2 items w/o data`).
+
+Never silently counted as zero — that would quietly understate the day.
+
+## Layout
+
+```
+src/scrape.mjs   three parsers -> one normalized JSON
+public/          the app (static, deployable as-is)
+  menu.json      generated; do not edit
+DATA_SOURCES.md  endpoints, payload shapes, gotchas
+```
+
+## Units and portions
+
+The `g` / `oz` button sits in the search row, next to `Macros only`. It swaps the serving display from the vendor's free-text
+string (`4 oz`, `1/4 Cup`, `1 6 FLOZ`) to a real weight (`113 g`, `65 g`, `170 ml`).
+
+Macros are already metric everywhere (g / mg), so only the serving line changes.
+
+The weight is recovered per vendor, not converted from the display string blindly:
+
+- **Sodexo** — `gramWeight`, a clean integer. 100% coverage.
+- **Bon Appétit** — `servingSize`, uniformly in oz. × 28.3495.
+- **Pomona** — parsed from `@servingDescription`, falling back to `@servingSize`.
+  That field is grams *only* for weight-coded recipes; with `@servingSizeUnit: EA` it
+  is a count (`1.00`) and `BM` returns batch nonsense (`6566.50`), so both are rejected.
+
+Volumetric portions stay volumetric — `1 8 FLOZ` reads as `237 ml`, `1/4 Cup` as `59 ml`
+— and a measured gram weight does **not** override them. Sodexo reports the smoothie as
+233 g, but 237 ml is what you are actually pouring.
+
+Recognised volumes: fl oz, cup, tbsp, tsp, pint, quart, gallon, ml, l. Everything else
+(oz, lb, g) becomes grams. Where both appear (`8 Oz/1 Cup`) the leading measure wins.
+
+350 of 2392 items (15%) have no recoverable weight — almost all genuine counts like
+`1 EA`. Those keep the original string rather than inventing a number.
+
+### Editing a portion
+
+In `g` mode the stepper edits an actual weight rather than multiples of whatever the
+vendor calls one serving — `85 g → 95 g → 105 g` for scrambled egg whites, stepping by
+5/10/25/50 g depending on portion size. Tap the number to type an exact amount.
+
+Items with no recovered weight (and everything in `oz` mode) fall back to 0.5× serving
+steps, and tapping the number asks for servings instead.
+
+Macros scale continuously off the entered weight: 150 g of a 85 g / 46.2 kcal / 9.2 g
+protein serving logs as 82 kcal / 16.2 g protein.
+
+The stored multiplier keeps 3 decimals — a 10 g step on an 85 g serving is 0.1176×, and
+rounding that to one decimal drifts the weight by about a gram per tap.
+
+## Storage
+
+`localStorage` — food log, goals, last hall, unit preference. Per-device, no accounts,
+nothing leaves the phone.
+# 5c_menu_testing
