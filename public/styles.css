@@ -91,6 +91,14 @@ h1{font:700 13px/1 var(--mono);letter-spacing:.18em;margin:0;
 
 /* list */
 main{padding:8px 10px 12px}
+.warn{border:2px solid var(--f);background:var(--sunk);padding:9px 10px;margin-top:12px;
+  font:11px/1.5 var(--mono);color:var(--mut)}
+.warn b{display:block;color:var(--f);font-size:11px;text-transform:uppercase;
+  letter-spacing:.08em;margin-bottom:4px}
+.warn span{display:block;color:var(--fg);text-transform:lowercase}
+.warn .warnNote{color:var(--dim);text-transform:none;margin-top:5px}
+.noData{float:right;color:var(--f);border:1px solid var(--f);padding:0 3px;
+  font-size:9.5px;letter-spacing:.06em}
 .station{margin-top:18px}
 .station>h2{font:700 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
   color:var(--accInk);margin:0 0 6px;padding:0 0 5px;border-bottom:2px solid var(--line)}

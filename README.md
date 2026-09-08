@@ -51,6 +51,19 @@ shown as `no nutrition data`, can still be logged so the day's record is complet
 
 Never silently counted as zero — that would quietly understate the day.
 
+At McConnell the gap is structural rather than scattered. The hall is 81% covered, but
+Bon Appétit publishes nothing for its made-to-order lines, so whole stations come through
+blank — `global`, `comfort`, `chef's table`, `herbivore`, `stocks`, `sweets` — while
+`ovens`, `build your own sandwich`, `pasta bar` and the juice bar are at 100%. The blank
+stations sort first, which makes a well-covered hall look empty on arrival.
+
+So the app flags any station where *every* item lacks macros: a banner above the list
+naming them, plus a `no macros` badge on the station header. It is computed from the data
+rather than hard-coded per hall, so it corrects itself if a vendor starts or stops
+publishing. Across the current 26 hall/meal views it fires on exactly the three McConnell
+ones; Frank's 17% of scattered misses do not trip it, because those are individual items
+and not a section-wide hole.
+
 ## Layout
 
 ```

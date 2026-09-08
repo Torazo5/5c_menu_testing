@@ -129,6 +129,22 @@ function totals() {
   return t;
 }
 
+// A station where the vendor publishes nothing at all, as opposed to the odd
+// item missing a number. Bon Appetit does this for its made-to-order lines, so
+// entire sections come through blank -- and they sort first at McConnell, which
+// makes a well-covered hall look broken. Worth naming the gap explicitly.
+function blankStations(items) {
+  const st = new Map();
+  for (const i of items) {
+    const e = st.get(i.station) ?? { n: 0, withMacros: 0 };
+    e.n++;
+    if (hasMacros(i)) e.withMacros++;
+    st.set(i.station, e);
+  }
+  // A lone undocumented item is noise, not a pattern.
+  return new Set([...st].filter(([, e]) => e.withMacros === 0 && e.n > 1).map(([s]) => s));
+}
+
 // ---------- render ----------
 function renderChips(el, items, active, onPick, decorate) {
   el.replaceChildren(...items.map(([val, label, disabled]) => {
@@ -259,6 +275,8 @@ function renderList() {
     return;
   }
 
+  const blank = blankStations(items);
+
   const byStation = new Map();
   for (const i of shown) {
     if (!byStation.has(i.station)) byStation.set(i.station, []);
@@ -267,11 +285,29 @@ function renderList() {
 
   const log = dayLog();
   const frag = document.createDocumentFragment();
+
+  if (blank.size) {
+    const w = document.createElement('div');
+    w.className = 'warn';
+    const names = [...blank].join(', ');
+    w.innerHTML = `<b>${blank.size} station${blank.size > 1 ? 's publish' : ' publishes'} no nutrition data</b>
+      <span>${esc(names)}</span>
+      <span class="warnNote">Upstream omits macros for these — usually made-to-order lines.
+      You can still log the items; they count toward the day but not toward totals.</span>`;
+    frag.append(w);
+  }
+
   for (const [station, list] of byStation) {
     const sec = document.createElement('section');
     sec.className = 'station';
     const h = document.createElement('h2');
     h.textContent = station;
+    if (blank.has(station)) {
+      const b = document.createElement('span');
+      b.className = 'noData';
+      b.textContent = 'no macros';
+      h.append(b);
+    }
     sec.append(h);
     for (const item of list) sec.append(itemEl(item, log[keyOf(state.hall, item)]));
     frag.append(sec);
