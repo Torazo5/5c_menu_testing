@@ -184,9 +184,20 @@ async function pomona(hall, file) {
 // ---------- Sodexo (Hoch-Shanahan) ----------
 // 7-day BiteMenu page with a JSON array in <div id='nutData'>
 async function sodexo() {
-  const stamp = campusToday().replaceAll('-', '/');
-  const html = await get(`https://menus.sodexomyway.com/BiteMenu/MenuOnly?menuId=15258&locationId=13147001&startdate=${stamp}`);
-  const arr = JSON.parse(sliceJson(html, html.indexOf('nutData'), '['));
+  // Each page is the 7 days from startdate. Take next week too: the original serves the
+  // week a client's startTime falls in, so browsing ahead has to find days here.
+  const base = 'https://menus.sodexomyway.com/BiteMenu/MenuOnly?menuId=15258&locationId=13147001&startdate=';
+  const today = campusToday();
+  const nextWeek = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+  const arr = [];
+  for (const d of [today, nextWeek]) {
+    try {
+      const html = await get(base + d.replaceAll('-', '/'));
+      arr.push(...JSON.parse(sliceJson(html, html.indexOf('nutData'), '[')));
+    } catch (e) {
+      if (d === today) throw e; // next week not being up yet is normal
+    }
+  }
   const days = {}, hours = {};
   for (const day of arr) {
     const date = String(day.date || '').slice(0, 10);

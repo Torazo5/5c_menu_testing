@@ -1,32 +1,71 @@
-// Local stand-in for the Vercel deploy: serves public/ plus the /v1/getMenu rewrite
-// from vercel.json, which a plain static server can't do. No deps.
+// Local stand-in for the Vercel deploy: serves public/ and applies vercel.json's rewrites
+// and headers, which a plain static server can't do (and `vercel dev` doesn't either --
+// it ignores query-based `has`). Reads vercel.json itself so the two can't drift.
+// Supports the subset this project uses: literal rewrite sources, `has` on query
+// (regex string or {inc}), and regex-style header sources. No deps.
 // Run: node src/dev-server.mjs [port]
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
+const CONFIG = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
 const PORT = Number(process.argv[2]) || 8731;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml',
 };
 
+// Returns captured params when every `has` condition holds, else null.
+function matchHas(has = [], query) {
+  const params = {};
+  for (const h of has) {
+    if (h.type !== 'query') return null;
+    const v = query.get(h.key);
+    if (v == null) return null;
+    if (h.value == null) continue;
+    if (typeof h.value === 'object') {
+      if (h.value.inc && !h.value.inc.includes(v)) return null;
+      if (h.value.eq != null && h.value.eq !== v) return null;
+      continue;
+    }
+    const m = new RegExp(`^(?:${h.value})$`).exec(v);
+    if (!m) return null;
+    Object.assign(params, m.groups);
+  }
+  return params;
+}
+
+function rewrite(path, query) {
+  for (const r of CONFIG.rewrites ?? []) {
+    if (r.source !== path) continue;
+    const params = matchHas(r.has, query);
+    if (params) return r.destination.replace(/:(\w+)/g, (_, k) => params[k] ?? '');
+  }
+  return null;
+}
+
+function headersFor(path) {
+  const out = {};
+  for (const rule of CONFIG.headers ?? []) {
+    if (new RegExp(`^${rule.source}$`).test(path)) for (const { key, value } of rule.headers) out[key] = value;
+  }
+  return out;
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  let path = decodeURIComponent(url.pathname);
-  const headers = {};
+  const requested = decodeURIComponent(url.pathname);
+  // Headers match the request path, as on Vercel, before any rewrite.
+  const headers = headersFor(requested);
+  let path = requested;
 
-  // Mirrors vercel.json: /v1/getMenu{/}? with ?diningHall=<a-z> -> /v1/getMenu/<hall>.json
-  if (/^\/v1\/getMenu\/?$/.test(path)) {
-    const hall = url.searchParams.get('diningHall');
-    if (!/^[a-z]+$/.test(hall ?? '')) return send(res, 404, 'unknown diningHall');
-    path = `/v1/getMenu/${hall}.json`;
-  }
-  if (path.startsWith('/v1/')) {
-    headers['Access-Control-Allow-Origin'] = '*';
-    headers['Cache-Control'] = 'public, max-age=0, must-revalidate';
+  // Filesystem wins over rewrites on Vercel; getMenu has no file, so it falls through.
+  if (!/\.[a-z0-9]+$/i.test(path)) {
+    const dest = rewrite(path, url.searchParams);
+    if (dest) path = dest;
   }
   if (path.endsWith('/')) path += 'index.html';
 

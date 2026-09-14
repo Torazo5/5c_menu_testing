@@ -2,22 +2,27 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
   "rewrites": [
-    {
-      "source": "/v1/getMenu/",
-      "has": [{ "type": "query", "key": "diningHall", "value": "(?<hall>[a-z]+)" }],
-      "destination": "/v1/getMenu/:hall.json"
-    },
-    {
-      "source": "/v1/getMenu",
-      "has": [{ "type": "query", "key": "diningHall", "value": "(?<hall>[a-z]+)" }],
-      "destination": "/v1/getMenu/:hall.json"
-    }
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["hoch", "Hoch", "HOCH"] } }], "destination": "/v1/getMenu/hoch.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["hoch", "Hoch", "HOCH"] } }], "destination": "/v1/getMenu/hoch.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["mcconnel", "McConnel", "MCCONNEL", "mcconnell", "McConnell", "MCCONNELL"] } }], "destination": "/v1/getMenu/mcconnel.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["mcconnel", "McConnel", "MCCONNEL", "mcconnell", "McConnell", "MCCONNELL"] } }], "destination": "/v1/getMenu/mcconnel.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["collins", "Collins", "COLLINS"] } }], "destination": "/v1/getMenu/collins.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["collins", "Collins", "COLLINS"] } }], "destination": "/v1/getMenu/collins.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["malott", "Malott", "MALOTT"] } }], "destination": "/v1/getMenu/malott.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["malott", "Malott", "MALOTT"] } }], "destination": "/v1/getMenu/malott.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["frank", "Frank", "FRANK"] } }], "destination": "/v1/getMenu/frank.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["frank", "Frank", "FRANK"] } }], "destination": "/v1/getMenu/frank.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["frary", "Frary", "FRARY"] } }], "destination": "/v1/getMenu/frary.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["frary", "Frary", "FRARY"] } }], "destination": "/v1/getMenu/frary.json" },
+    { "source": "/v1/getMenu/", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["oldenborg", "Oldenborg", "OLDENBORG"] } }], "destination": "/v1/getMenu/oldenborg.json" },
+    { "source": "/v1/getMenu", "has": [{ "type": "query", "key": "diningHall", "value": { "inc": ["oldenborg", "Oldenborg", "OLDENBORG"] } }], "destination": "/v1/getMenu/oldenborg.json" }
   ],
   "headers": [
     {
       "source": "/v1/(.*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Access-Control-Allow-Headers", "value": "*" },
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
     },

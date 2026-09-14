@@ -85,8 +85,21 @@ Hoch, and nothing in Sodexo's data says which, so those stay in.
 Push to a Vercel project with this repo; there is no build step. Then
 `/v1/getMenu/?diningHall=malott` should return JSON with
 `Access-Control-Allow-Origin: *`. The query-based rewrite does not run under `vercel dev`
-(Vercel's own caveat), so test locally with `node src/dev-server.mjs`, which applies
-the same rewrite.
+(Vercel's own caveat), so test locally with `node src/dev-server.mjs`, which reads and
+applies `vercel.json`'s own rules.
+
+To take over for existing clients, point **`5cmenu-cache.jojodmo.com`** — the host the
+5C Menu site fetches `getMenu` from — at the Vercel project and add it as a domain
+there. Leave `5cmenu-api.jojodmo.com` alone: the site also calls `/v1/getAds` on that
+host, and nothing here serves it.
+
+`diningHall` is matched the way the original tolerates it: the site's own ids, their
+Capitalized and UPPER forms, and `mcconnell` as well as `mcconnel`.
+
+`startTime` is not read. The original returns the Sodexo week `startTime` falls in, so
+Hoch here carries this week and next (Sodexo's whole published window), and every
+client already picks its day out by `time`. A day outside what a vendor has published
+comes back empty rather than wrong.
 
 `.github/workflows/scrape.yml` re-scrapes twice a day and commits `public/` when it
 changes, which triggers a deploy. Without it the files go stale — Bon Appétit halls
