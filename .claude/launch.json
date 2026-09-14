@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8731", "--directory", "public"],
       "port": 8731
+    },
+    {
+      "name": "5c-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["src/dev-server.mjs", "8732"],
+      "port": 8732
     }
   ]
 }

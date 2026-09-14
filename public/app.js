@@ -22,11 +22,17 @@ const campusOf = (hall) => CAMPUS[hall] ?? FALLBACK_CAMPUS;
 const load = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const $ = (s) => document.querySelector(s);
+// The device's own calendar date. toISOString() is UTC, which in Pacific time rolls
+// over to tomorrow at 4-5 pm and shows the wrong menu all evening.
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const state = {
   data: null,
   hall: load(LS.hall, null),
-  date: new Date().toISOString().slice(0, 10),
+  date: todayStr(),
   meal: null,
   q: '',
   macrosOnly: false,
@@ -76,7 +82,7 @@ function reconcile() {
   if (!keys.includes(state.hall)) state.hall = keys[0];
   const days = daysFor(state.hall);
   if (!days.includes(state.date)) {
-    state.date = days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? days[days.length - 1] ?? state.date;
+    state.date = days.find((d) => d >= todayStr()) ?? days[days.length - 1] ?? state.date;
   }
   const meals = mealsFor(state.hall, state.date);
   if (!meals.includes(state.meal)) state.meal = meals[0] ?? null;
@@ -194,7 +200,7 @@ function renderHeader() {
   $('#next').disabled = i < 0 || i >= days.length - 1;
 
   const d = new Date(state.date + 'T12:00:00');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
   const rel = state.date === today ? 'Today'
     : d.toLocaleDateString('en-US', { weekday: 'long' });
   $('#dateBtn').innerHTML =
@@ -443,7 +449,7 @@ function shiftDay(n) {
 }
 $('#prev').onclick = () => shiftDay(-1);
 $('#next').onclick = () => shiftDay(1);
-$('#dateBtn').onclick = () => { state.date = new Date().toISOString().slice(0, 10); reconcile(); renderAll(); };
+$('#dateBtn').onclick = () => { state.date = todayStr(); reconcile(); renderAll(); };
 $('#search').oninput = (e) => { state.q = e.target.value; renderList(); };
 $('#filterBtn').onclick = (e) => {
   state.macrosOnly = !state.macrosOnly;

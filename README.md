@@ -36,6 +36,63 @@ navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unre
 caches.keys().then((ks) => ks.forEach((k) => caches.delete(k)));
 ```
 
+## 5C Menu API mirror
+
+The scraper also writes `public/v1/getMenu/<hall>.json` in the exact shape of the 5C
+Menu API (`5cmenu-cache.jojodmo.com/v1/getMenu/?diningHall=<hall>&startTime=<unix>`),
+and `vercel.json` rewrites that URL onto the files. A client of the original switches by
+changing the domain. Hall ids are the original's: `hoch mcconnel collins malott frank
+frary oldenborg`.
+
+Upstream, that API has been dying on Malott and Collins (PHP out of memory) and only
+returns item names for Pomona and McConnell. Here every hall gets the same fields.
+
+- **Unchanged** — `date`, `time` (midnight Pacific, which is what the original site
+  filters on), `meals.<meal>.{meal, startTime, endTime, friendlyHours, stations}`,
+  `station`, `stationOriginal`, and item `name`, `description`, `vegan`, `vegetarian`,
+  `mindful`, `calories`.
+- **Added** — item `nutrition: {calories, protein, carbs, fat, satFat, fiber, sugar,
+  sodium, serving, grams, gUnit}` (g, sodium in mg), or `null` where the vendor has none.
+  Never zeros.
+- `startTime` is ignored; each file holds every scraped day from today on. Gaps before
+  a vendor's last published day come through as `open: false` / `Closed today`, as in
+  the original.
+- Pomona publishes no hours, so its meals start and end at midnight, as the original does.
+
+Checked against a saved response of the original (`reference-getMenu.json`, Hoch,
+Sep 6–12) by replaying that week from Sodexo. Where the original has a quirk, it is
+copied, so switching changes nothing a client can see:
+
+- `date` is per vendor: Sodexo `"2026-09-13T00:00:00"`, Pomona `20260913` (a number),
+  Bon Appétit `"2026-09-13"`. Pomona meals are `Breakfast`, the others `BREAKFAST`.
+- Hoch `calories` is Sodexo's raw kcal rounded (matched 119/119 items). Its stations
+  run in the original's fixed order (Exhibition, Creations, Oven, Grill, …), not A–Z,
+  with its renames (`SPECIAL BAR SALAD- S` → `Special Salad Station`).
+- Pomona names are `@shortName` ("Beyond Breakfast Sausage", not the recipe card's
+  "Beyond Breafast Sausage (Coop)"), and stations drop a trailing "Station" and run
+  A–Z. Against the live original that matched every Frank and Frary item and station
+  name, and Frary's station order in 17 of 19 meals; Frank's order follows nothing
+  visible in Pomona's feed.
+- Bon Appétit halls list only the cafe's `special` items — its featured dishes, not
+  the permanent bars, drinks and toppings (McConnell brunch: 39 of 162). `menu.json`
+  keeps everything for the macro app.
+
+One difference is deliberate: the original also hides ~125 Grill/Deli items a week at
+Hoch, and nothing in Sodexo's data says which, so those stay in.
+
+### Deploying
+
+Push to a Vercel project with this repo; there is no build step. Then
+`/v1/getMenu/?diningHall=malott` should return JSON with
+`Access-Control-Allow-Origin: *`. The query-based rewrite does not run under `vercel dev`
+(Vercel's own caveat), so test locally with `node src/dev-server.mjs`, which applies
+the same rewrite.
+
+`.github/workflows/scrape.yml` re-scrapes twice a day and commits `public/` when it
+changes, which triggers a deploy. Without it the files go stale — Bon Appétit halls
+only ever have today. If one vendor errors, that hall keeps its last good scrape; if
+every vendor errors, nothing is written and the run fails.
+
 ## Coverage
 
 | Hall | Vendor | Days | Items | With macros |
@@ -61,6 +118,11 @@ shown as `no nutrition data`, can still be logged so the day's record is complet
 **excluded from totals** with a count surfaced in the bar (`2 items w/o data`).
 
 Never silently counted as zero — that would quietly understate the day.
+
+Some items do have numbers upstream that are for the whole batch rather than a
+serving — a hotel pan, a sheet cake, a "DESCRIPTION ONLY" bar (Frary's Burger Bar:
+256,701 kcal). Anything over 1500 kcal a serving is treated that way and dropped to
+`no nutrition data`; around 40 items a scrape, nearly all Pomona.
 
 At McConnell the gap is structural rather than scattered. The hall is 81% covered, but
 Bon Appétit publishes nothing for its made-to-order lines, so whole stations come through

@@ -1,7 +1,26 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/v1/getMenu/",
+      "has": [{ "type": "query", "key": "diningHall", "value": "(?<hall>[a-z]+)" }],
+      "destination": "/v1/getMenu/:hall.json"
+    },
+    {
+      "source": "/v1/getMenu",
+      "has": [{ "type": "query", "key": "diningHall", "value": "(?<hall>[a-z]+)" }],
+      "destination": "/v1/getMenu/:hall.json"
+    }
+  ],
   "headers": [
+    {
+      "source": "/v1/(.*)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
     {
       "source": "/sw.js",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]

@@ -9,6 +9,21 @@ async function get(url) {
   return r.text();
 }
 
+// Today in Claremont as YYYY-MM-DD, regardless of the machine's zone -- a cron runner
+// is usually UTC, which is already tomorrow for the whole Pacific evening.
+const campusToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+
+// Unix seconds for a Claremont wall-clock time, DST included: ('2026-09-13', '10:30').
+function campusUnix(date, hm = '00:00') {
+  const utc = Date.parse(`${date}T${hm}:00Z`);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(utc).map((x) => [x.type, x.value]));
+  const shown = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  return (2 * utc - shown) / 1000;
+}
+
 // Extract a balanced JSON literal starting at `from`, ignoring braces inside strings.
 function sliceJson(s, from, open = '{') {
   const close = open === '{' ? '}' : ']';
@@ -148,8 +163,15 @@ async function pomona(hall, file) {
       }
       (days[date] ??= {})[m] ??= [];
       days[date][m].push({
-        name: clean(r['@description'] || r['@shortName']) || 'Unknown',
+        // @shortName is the menu-board name: "Beyond Breakfast Sausage" where @description
+        // is the recipe card ("Beyond Breafast Sausage (Coop)", "Salsa Bar DESCRIPTION ONLY").
+        // It is also what the original 5C Menu API shows.
+        name: clean(r['@shortName'] || r['@description']) || 'Unknown',
         station: r['@category'] || 'Other',
+        description: '',
+        vegan: tags.some((t) => /vegan/i.test(t)),
+        vegetarian: tags.some((t) => /vegan|vegetarian/i.test(t)),
+        mindful: false,
         serving: tidyServing(r['@servingDescription']),
         grams: w?.[0] ?? null, gUnit: w?.[1] ?? null,
         ...macros, tags,
@@ -162,11 +184,10 @@ async function pomona(hall, file) {
 // ---------- Sodexo (Hoch-Shanahan) ----------
 // 7-day BiteMenu page with a JSON array in <div id='nutData'>
 async function sodexo() {
-  const d = new Date();
-  const stamp = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+  const stamp = campusToday().replaceAll('-', '/');
   const html = await get(`https://menus.sodexomyway.com/BiteMenu/MenuOnly?menuId=15258&locationId=13147001&startdate=${stamp}`);
   const arr = JSON.parse(sliceJson(html, html.indexOf('nutData'), '['));
-  const days = {};
+  const days = {}, hours = {};
   for (const day of arr) {
     const date = String(day.date || '').slice(0, 10);
     if (!date) continue;
@@ -179,10 +200,16 @@ async function sodexo() {
           if (it.isVegan) tags.push('Vegan');
           else if (it.isVegetarian) tags.push('Vegetarian');
           if (it.isMindful) tags.push('Mindful');
+          // Every item carries its meal's local service window: "2026-09-13T10:30:00".
+          if (it.startTime && it.endTime) (hours[date] ??= {})[m] ??= [it.startTime.slice(11, 16), it.endTime.slice(11, 16)];
           (days[date] ??= {})[m] ??= [];
           days[date][m].push({
             name: clean(it.formalName) || 'Unknown',
             station: c.courseName || it.course || 'Other',
+            description: clean(it.description),
+            vegan: !!it.isVegan,
+            vegetarian: !!(it.isVegan || it.isVegetarian),
+            mindful: !!it.isMindful,
             serving: tidyServing(it.portion) ?? tidyServing(it.portionSize),
             ...(() => {
               const w = weightFromText(it.portion);
@@ -190,6 +217,7 @@ async function sodexo() {
               const g = num(it.gramWeight);
               return g ? { grams: g, gUnit: 'g' } : { grams: w?.[0] ?? null, gUnit: w?.[1] ?? null };
             })(),
+            kcal: typeof it.kcal === 'number' ? it.kcal : null,
             cal: num(it.kcal ?? it.calories), fat: num(it.fat), carbs: num(it.carbohydrates),
             protein: num(it.protein), fiber: num(it.dietaryFiber), sugar: num(it.sugar),
             sodium: num(it.sodium), satFat: num(it.saturatedFat),
@@ -200,7 +228,7 @@ async function sodexo() {
       }
     }
   }
-  return { name: 'Hoch-Shanahan', vendor: 'Sodexo', days };
+  return { name: 'Hoch-Shanahan', vendor: 'Sodexo', days, hours };
 }
 
 // ---------- Bon Appetit (McConnell, Collins, Malott) ----------
@@ -215,13 +243,14 @@ async function bonAppetit(hall, host, path = '/') {
   const items = JSON.parse(sliceJson(html, html.indexOf('Bamco.menu_items = ')));
   // dayparts are assigned one at a time: Bamco.dayparts['1'] = {...}
   // The public cafe page only ever exposes today -- there is no date navigation.
-  const date = new Date().toISOString().slice(0, 10);
-  const days = {};
-  const re = /Bamco\.dayparts\[['"][^'"]+['"]\]\s*=\s*/g;
+  const date = campusToday();
+  const days = {}, hours = {};
+  const re =/Bamco\.dayparts\[['"][^'"]+['"]\]\s*=\s*/g;
   for (let m; (m = re.exec(html)); ) {
     const dp = JSON.parse(sliceJson(html, m.index + m[0].length));
     const mealName = meal(dp.label);
     if (!mealName) continue;
+    if (dp.starttime && dp.endtime) (hours[date] ??= {})[mealName] ??= [dp.starttime, dp.endtime];
     for (const st of dp.stations ?? []) {
       const station = String(st.label ?? 'Other').replace(/<[^>]+>/g, '').trim() || 'Other';
       for (const id of st.items ?? []) {
@@ -229,10 +258,17 @@ async function bonAppetit(hall, host, path = '/') {
         if (!it) continue;
         const nd = it.nutrition_details ?? {};
         const g = (k) => num(nd[k]?.value);
+        const icons = Object.values(it.cor_icon ?? {});
         (days[date] ??= {})[mealName] ??= [];
         days[date][mealName].push({
           name: clean(it.label) || 'Unknown',
           station,
+          description: clean(String(it.description ?? '').replace(/<[^>]+>/g, '')),
+          vegan: icons.some((t) => /vegan/i.test(t)),
+          vegetarian: icons.some((t) => /vegan|vegetarian/i.test(t)),
+          mindful: icons.some((t) => /well.?being|mindful/i.test(t)),
+          // The cafe's featured dishes, vs. the always-available bars, drinks and toppings.
+          special: Number(it.special) === 1,
           serving: nd.servingSize ? tidyServing(`${nd.servingSize.value} ${nd.servingSize.unit}`) : null,
           ...(() => {
             const w = weightFromText(`${nd.servingSize?.value ?? ''} ${nd.servingSize?.unit ?? ''}`);
@@ -242,12 +278,12 @@ async function bonAppetit(hall, host, path = '/') {
           carbs: g('carbohydrateContent'), protein: g('proteinContent'),
           fiber: g('fiberContent'), sugar: g('sugarContent'),
           sodium: g('sodiumContent'), satFat: g('saturatedFatContent'),
-          tags: Object.values(it.cor_icon ?? {}),
+          tags: icons,
         });
       }
     }
   }
-  return { name: hall, vendor: 'Bon Appetit', days };
+  return { name: hall, vendor: 'Bon Appetit', days, hours };
 }
 
 // ---------- run ----------
@@ -261,7 +297,14 @@ const JOBS = [
   ['malott', () => bonAppetit('Malott', 'scripps.cafebonappetit.com', '/cafe/malott-dining-commons/')],
 ];
 
+const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
+const MENU = new URL('../public/menu.json', import.meta.url);
+// A vendor that errors keeps its last good scrape rather than going blank on deploy.
+let prev = {};
+try { prev = JSON.parse(readFileSync(MENU, 'utf8')).halls ?? {}; } catch {}
+
 const halls = {};
+let failed = 0;
 for (const [key, fn] of JOBS) {
   try {
     const h = await fn();
@@ -270,8 +313,14 @@ for (const [key, fn] of JOBS) {
     if (items.length) halls[key] = h;
     console.log(`${key.padEnd(11)} ${String(Object.keys(h.days).length).padStart(2)}d ${String(items.length).padStart(4)} items  ${items.length ? Math.round((withMacro / items.length) * 100) : 0}% macros`);
   } catch (e) {
-    console.log(`${key.padEnd(11)} FAILED: ${e.message}`);
+    failed++;
+    if (prev[key]) halls[key] = prev[key];
+    console.log(`${key.padEnd(11)} FAILED: ${e.message}${prev[key] ? ' (keeping previous scrape)' : ''}`);
   }
+}
+if (failed === JOBS.length) {
+  console.error('\nevery source failed -- leaving existing output untouched');
+  process.exit(1);
 }
 
 // Bon Appetit lists the same recipe under several stations; collapse exact repeats.
@@ -287,7 +336,152 @@ for (const h of Object.values(halls)) {
   }
 }
 
+// Some items carry nutrition for the whole batch -- a hotel pan, a sheet, a
+// "DESCRIPTION ONLY" bar -- e.g. 256,701 kcal for Frary's Burger Bar. No real single
+// serving on these menus gets near 1500 kcal, so above that the numbers are batch
+// totals: dropped as unknown, never shown or summed.
+const BATCH_KCAL = 1500;
+const MACRO_FIELDS = ['cal', 'kcal', 'fat', 'satFat', 'carbs', 'protein', 'fiber', 'sugar', 'sodium'];
+let batch = 0;
+for (const h of Object.values(halls)) {
+  for (const day of Object.values(h.days)) {
+    for (const items of Object.values(day)) {
+      for (const i of items) {
+        if (!(i.cal > BATCH_KCAL)) continue;
+        for (const f of MACRO_FIELDS) if (f in i) i[f] = null;
+        batch++;
+      }
+    }
+  }
+}
+if (batch) console.log(`dropped batch-level nutrition on ${batch} items (> ${BATCH_KCAL} kcal a serving)`);
+
 const out = { generated: new Date().toISOString(), halls };
-const { writeFileSync } = await import('node:fs');
-writeFileSync(new URL('../public/menu.json', import.meta.url), JSON.stringify(out));
+writeFileSync(MENU, JSON.stringify(out));
 console.log(`\nwrote public/menu.json (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)`);
+
+// ---------- 5C Menu API mirror ----------
+// Same shape as 5cmenu-cache.jojodmo.com/v1/getMenu, so an existing client only has
+// to change domains. Every field it already reads keeps its meaning; macros are new
+// and live under `nutrition`, which is null (never zeros) where the vendor publishes
+// none. vercel.json rewrites /v1/getMenu/?diningHall=<id> onto these files.
+// startTime is ignored: each file holds every scraped day from today on, and the
+// client already picks out the day it wants by `time`.
+// Keys are the original API's hall ids, including its spelling of "mcconnel".
+const API_IDS = { hoch: 'hoch', mcconnell: 'mcconnel', collins: 'collins', malott: 'malott', frank: 'frank', frary: 'frary', oldenborg: 'oldenborg' };
+
+const titleCase = (s) => String(s).toLowerCase().replace(/(^|[\s\-/(&])([a-z])/g, (_, p, c) => p + c.toUpperCase());
+const clock = (hm) => {
+  const [h, m] = hm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+// Each vendor's day label as the original writes it. Its own site reads only `time`,
+// but other clients may parse `date`.
+const DATE_FORMAT = {
+  Sodexo: (d) => `${d}T00:00:00`,
+  Pomona: (d) => Number(d.replaceAll('-', '')),
+  'Bon Appetit': (d) => d,
+};
+
+// Station labels as the original writes them:
+// Sodexo -- title-cased course with a few renames, ordered hot line first rather than A-Z.
+// Pomona -- the category minus a trailing "Station" ("Expo Station" -> "Expo").
+// Bon Appetit -- title-cased label; stationOriginal upper-cased.
+const SODEXO_ORDER = [
+  'EXHIBITION', 'CREATIONS', 'OVEN', 'GRILL', 'SPECIAL BAR SALAD- S', 'SIMPLE SERVINGS', 'MISCELLANEOUS',
+  'SOUP BAR', 'HMC SPECIAL SALAD', 'BAKERY', 'SALAD BAR YOGURT', 'CHEF CORNER', 'GROWN PLANT', 'SPECIAL HOT SALAD -N',
+];
+const SODEXO_RENAME = {
+  'SPECIAL BAR SALAD- S': 'Special Salad Station',
+  'HMC SPECIAL SALAD': 'HMC Special Salad',
+  'SPECIAL HOT SALAD -N': 'Special Hot Salad-n',
+};
+function stationNames(vendor, name) {
+  if (vendor === 'Pomona') {
+    const s = name.replace(/\s+Station$/i, '');
+    return { station: s, stationOriginal: s };
+  }
+  if (vendor === 'Sodexo') {
+    return { station: SODEXO_RENAME[name] ?? titleCase(name).replace(/\bHmc\b/g, 'HMC'), stationOriginal: name };
+  }
+  return { station: titleCase(name), stationOriginal: name.toUpperCase() };
+}
+function orderStations(vendor, entries) {
+  // Pomona: the original sorts A-Z on the displayed name. That reproduces Frary almost
+  // exactly; Frank follows some other order that nothing in the feed explains.
+  if (vendor === 'Pomona') {
+    const label = (n) => stationNames(vendor, n).station;
+    return entries.sort(([a], [b]) => label(a).localeCompare(label(b)));
+  }
+  if (vendor !== 'Sodexo') return entries;
+  const rank = (n) => (SODEXO_ORDER.includes(n) ? SODEXO_ORDER.indexOf(n) : SODEXO_ORDER.length);
+  return entries.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+const apiItem = (i) => ({
+  name: i.name,
+  description: i.description ?? '',
+  vegan: !!i.vegan,
+  vegetarian: !!i.vegetarian,
+  mindful: !!i.mindful,
+  // The original rounds Sodexo's unrounded kcal (139.45 -> 139); cal is already 1 dp.
+  ...(i.cal != null ? { calories: Math.round(i.kcal ?? i.cal) } : {}),
+  // Grams, except sodium in mg. `serving` is the tidied vendor text; `grams` is the
+  // recovered portion, in gUnit ('g' or 'ml').
+  nutrition: [i.cal, i.protein, i.carbs, i.fat].every((v) => v == null) ? null : {
+    calories: i.cal ?? null, protein: i.protein ?? null, carbs: i.carbs ?? null, fat: i.fat ?? null,
+    satFat: i.satFat ?? null, fiber: i.fiber ?? null, sugar: i.sugar ?? null, sodium: i.sodium ?? null,
+    serving: i.serving ?? null, grams: i.grams ?? null, gUnit: i.gUnit ?? null,
+  },
+});
+
+function getMenu(h) {
+  const today = campusToday();
+  const dates = Object.keys(h?.days ?? {}).filter((d) => d >= today).sort();
+  const menu = [];
+  // A gap before the vendor's last published day is a closed day, reported the way the
+  // original does. Past that day the vendor just hasn't published yet, so stop there.
+  for (let d = today; dates.length && d <= dates[dates.length - 1]; d = addDays(d, 1)) {
+    const day = { date: DATE_FORMAT[h.vendor](d), time: campusUnix(d) };
+    const meals = {};
+    for (const m of Object.keys(MEALS)) {
+      // Bon Appetit halls list only the cafe's featured "special" items, as the original
+      // does; the full lists stay in menu.json. Items without the flag pass through.
+      const items = h.days[d]?.[m]?.filter((i) => i.special !== false);
+      if (!items?.length) continue;
+      // Pomona publishes no hours; like the original, both ends are then midnight.
+      const [start, end] = h.hours?.[d]?.[m] ?? [];
+      const startTime = campusUnix(d, start), endTime = campusUnix(d, end);
+      const stations = new Map();
+      for (const i of items) {
+        if (!stations.has(i.station)) stations.set(i.station, []);
+        stations.get(i.station).push(apiItem(i));
+      }
+      meals[m] = {
+        meal: h.vendor === 'Pomona' ? titleCase(m) : m.toUpperCase(),
+        startTime, endTime,
+        ...(start && end ? { friendlyHours: `${clock(start)} - ${clock(end)}` } : {}),
+        stations: orderStations(h.vendor, [...stations]).map(([name, list]) => ({
+          ...stationNames(h.vendor, name), startTime, endTime, menu: list,
+        })),
+      };
+    }
+    if (Object.keys(meals).length) day.meals = meals;
+    else Object.assign(day, { open: false, messages: { screenMessage: 'Closed today' } });
+    menu.push(day);
+  }
+  return menu;
+}
+
+const apiDir = new URL('../public/v1/getMenu/', import.meta.url);
+mkdirSync(apiDir, { recursive: true });
+const now = Math.floor(Date.now() / 1000);
+for (const [key, id] of Object.entries(API_IDS)) {
+  const menu = getMenu(halls[key]);
+  const response = { menu, cacheMaxAge: 1800 };
+  if (!menu.length) response.messages = { screenMessage: 'No menu published right now. Check back soon.' };
+  writeFileSync(new URL(`${id}.json`, apiDir), JSON.stringify({ request: { time: now, timeElapsed: '0 ms' }, response }));
+}
+console.log(`wrote public/v1/getMenu/{${Object.values(API_IDS).join(',')}}.json`);
