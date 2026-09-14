@@ -178,7 +178,42 @@ async function pomona(hall, file) {
       });
     }
   }
-  return { name: hall, vendor: 'Pomona', days };
+  return { name: hall, vendor: 'Pomona', days, hours: pomonaHours(hall, days) };
+}
+
+// The feed carries no hours, and on brunch days it still calls brunch "Breakfast"
+// (Frank's Sunday "Breakfast" is pork roast and pizza). Both come from the posted
+// schedule instead, as the hall pages list it:
+//   pomona.edu/administration/dining/menus/frank and .../frary
+// Recheck those each term. Continental breakfast (7:30-9:30) and Frary's continuous
+// service (1:30-4:30) have no menu of their own, so they are left out. Frary runs its
+// weekend schedule on holidays too, which this can't see.
+const BRUNCH_DAY = { brunch: ['10:30', '13:30'], dinner: ['17:00', '19:30'] };
+const FRARY_WEEKDAY = { breakfast: ['07:30', '10:00'], lunch: ['11:00', '13:30'], dinner: ['17:00', '19:30'] };
+const POMONA_SCHEDULE = {
+  // Sunday first, as getUTCDay counts. Frank's Friday lunch is for language tables only.
+  Frank: [BRUNCH_DAY, BRUNCH_DAY, BRUNCH_DAY, BRUNCH_DAY, BRUNCH_DAY, { lunch: ['12:00', '13:00'] }, {}],
+  Frary: [BRUNCH_DAY, FRARY_WEEKDAY, FRARY_WEEKDAY, FRARY_WEEKDAY, FRARY_WEEKDAY, FRARY_WEEKDAY, BRUNCH_DAY],
+};
+
+// Renames each day's meals to the schedule's (in place) and returns their hours. A
+// daytime meal the schedule doesn't list takes the one daytime slot left unclaimed;
+// anything still ambiguous keeps its feed name and goes without hours.
+function pomonaHours(hall, days) {
+  const week = POMONA_SCHEDULE[hall];
+  if (!week) return {};
+  const hours = {};
+  for (const [date, meals] of Object.entries(days)) {
+    const slots = week[new Date(`${date}T12:00:00Z`).getUTCDay()];
+    const strays = Object.keys(meals).filter((m) => !slots[m] && m !== 'dinner');
+    const open = Object.keys(slots).filter((m) => !meals[m] && m !== 'dinner');
+    if (strays.length === 1 && open.length === 1) {
+      meals[open[0]] = meals[strays[0]];
+      delete meals[strays[0]];
+    }
+    for (const m of Object.keys(meals)) if (slots[m]) (hours[date] ??= {})[m] = slots[m];
+  }
+  return hours;
 }
 
 // ---------- Sodexo (Hoch-Shanahan) ----------
@@ -462,7 +497,7 @@ function getMenu(h) {
       // does; the full lists stay in menu.json. Items without the flag pass through.
       const items = h.days[d]?.[m]?.filter((i) => i.special !== false);
       if (!items?.length) continue;
-      // Pomona publishes no hours; like the original, both ends are then midnight.
+      // A meal with no known hours starts and ends at midnight, as the original does.
       const [start, end] = h.hours?.[d]?.[m] ?? [];
       const startTime = campusUnix(d, start), endTime = campusUnix(d, end);
       const stations = new Map();

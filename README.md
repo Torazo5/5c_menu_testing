@@ -57,7 +57,10 @@ returns item names for Pomona and McConnell. Here every hall gets the same field
 - `startTime` is ignored; each file holds every scraped day from today on. Gaps before
   a vendor's last published day come through as `open: false` / `Closed today`, as in
   the original.
-- Pomona publishes no hours, so its meals start and end at midnight, as the original does.
+- Pomona's feed has no hours, so Frank and Frary take theirs (and brunch vs breakfast)
+  from the schedule posted on their menu pages, hardcoded in `src/scrape.mjs`. Unlike the
+  original, their meals get real `startTime`/`endTime`/`friendlyHours`. Oldenborg, and any
+  meal off the schedule, still start and end at midnight.
 
 Checked against a saved response of the original (`reference-getMenu.json`, Hoch,
 Sep 6–12) by replaying that week from Sodexo. Where the original has a quirk, it is
