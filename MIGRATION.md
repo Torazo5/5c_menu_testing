@@ -1,0 +1,7 @@
+# Laptop migration: 5C Menu testing sandbox
+
+Clone `git clone --branch migration/laptop-getmenu-api-mirror https://github.com/Torazo5/5c_menu_testing.git ~/code_testing/5c_menu_code/5c_testing`. This branch preserves the `getmenu-api-mirror` ancestry and adds the local sandbox notes and the 2026 Hoch `reference-getMenu.json` fixture. The separate `main` PWA branch is already on the remote; fetch it when needed with `git fetch origin main`. This sandbox is not the live API or app.
+
+The old checkout was under `~/code_testing/5c_menu_code/5c_testing`; clone to the same relative location on the new laptop. `public/` contains the static PWA and generated menu snapshot; `src/scrape.mjs` is the scraper. The reference fixture is 130 KB and included on this branch. Review `DATA_SOURCES.md` before running a fresh scrape. A representative local check is `node --check src/scrape.mjs && node --check src/dev-server.mjs`. Use a current Node runtime. Local `data/` was empty; generated menu output can be regenerated. Do not put machine credentials or service tokens in Git.
+
+For any owner-only local files later added under `data/`, transfer directly with `rsync -av OLD_HOST:~/code_testing/5c_menu_code/5c_testing/data/ ~/code_testing/5c_menu_code/5c_testing/data/` after checking whether they are needed. The sandbox's Vercel configuration and GitHub Actions require the corresponding account access if reused; the mirror is superseded and does not need a deployment for this migration.
